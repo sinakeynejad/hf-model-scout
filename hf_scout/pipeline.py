@@ -2,11 +2,20 @@ import json
 import math
 import os
 import re
+import time
+from urllib.error import URLError
 from urllib.parse import quote
 from .discovery import API, TASKS, candidates
 from .http import fetch
-from .screenshots import capture_page
+from .visuals import render_model_visual
 from .telegram import send_photo
+
+def try_button(card):
+    match = re.search(r'https://huggingface\.co/spaces/([A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*)(?=$|[\s)>"\x27?#/])', card, re.ASCII)
+    if match:
+        return {'text': 'Try it out', 'url': API + '/spaces/' + match.group(1)}
+    return None
+
 
 def prepare(db, channel, root, summarize):
     ranked = []
@@ -39,13 +48,40 @@ def prepare(db, channel, root, summarize):
         raise RuntimeError('No sufficiently documented candidates found. Run discovery again.')
     score, model, card, reasons = max(ranked, key=lambda row: row[0])
     print('Selected ' + model['id'], flush=True)
-    text = summarize(model, card)
-    text += '\n\n🤗 ' + API + '/' + model['id'] + '\n#' + TASKS[model['pipeline_tag']]
+    print('Generating English caption with Groq...', flush=True)
+    for attempt in range(3):
+        try:
+            text = summarize(model, card)
+            break
+        except (URLError, TimeoutError):
+            if attempt == 2:
+                raise RuntimeError('Cannot reach Groq after three attempts. Retry the preview.') from None
+            print('Groq connection interrupted; retrying...', flush=True)
+            time.sleep(2 ** attempt)
+    headline, _, details = text.strip().partition('\n')
+    headline = headline.strip().strip('*# ').strip()
+    details = details.strip()
+    if not headline or not details:
+        raise RuntimeError('Groq did not return a headline and details. Refresh the preview.')
+    model_name = model['id'].rsplit('/', 1)[-1]
+    if model_name.casefold() not in headline.casefold():
+        headline = f'{model_name} | {headline}'
+    text = (
+        f'{headline}\n\n{details}\n\n🤗 {API}/{model["id"]}'
+        f'\n\n#{TASKS[model["pipeline_tag"]]}'
+    )
     if len(text.encode('utf-16-le')) // 2 > 1024:
         raise RuntimeError('Draft exceeds Telegram photo caption limit. Retry preview.')
-    photo = root/'data'/'preview.png'
-    capture_page(API + '/' + model['id'], photo)
-    draft = {'id':model['id'], 'category':model['pipeline_tag'], 'text':text, 'photo':str(photo), 'channel':channel}
+    photo = root / 'data' / 'preview.png'
+    print('Preparing model artwork...', flush=True)
+    artwork = render_model_visual(model, card, photo, headline.split(' | ', 1)[-1])
+    draft = {
+        'id': model['id'], 'category': model['pipeline_tag'], 'text': text,
+        'photo': str(photo), 'channel': channel, 'artwork': artwork,
+        'language': 'en',
+        'headline_length': len(headline.encode('utf-16-le')) // 2,
+    }
+    draft['button'] = try_button(card)
     (root/'data'/'draft.json').write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding='utf-8')
     (root/'data'/'preview.txt').write_text(text, encoding='utf-8')
     return draft
@@ -55,11 +91,19 @@ def run_cycle(db, preview, root, summarize):
     db.execute('CREATE TABLE IF NOT EXISTS editions(channel TEXT, model TEXT, category TEXT, PRIMARY KEY(channel,model))')
     path = root/'data'/'draft.json'
     draft = json.loads(path.read_text(encoding='utf-8')) if path.exists() else None
+    if draft and re.search(r'[\u0600-\u06ff]', draft['text']):
+        draft = None
     if draft and (draft['channel'] != channel or db.execute('SELECT 1 FROM posts WHERE channel=? AND model=?', (channel,draft['id'])).fetchone()):
         draft = None
     if not draft:
         draft = prepare(db, channel, root, summarize)
     if preview:
+        if draft.get('button'):
+            print('Try it out: ' + draft['button']['url'])
+        else:
+            print('No Hugging Face Space linked in this draft.')
+        if draft.get('artwork'):
+            print('Artwork: ' + draft['artwork'])
         print('Saved draft: data/preview.txt and data/preview.png')
         return
     with db:

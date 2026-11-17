@@ -3,6 +3,7 @@ import math
 import random
 import re
 from concurrent.futures import ThreadPoolExecutor
+from urllib.error import URLError
 from urllib.parse import urlencode, quote
 from .http import fetch
 
@@ -29,12 +30,18 @@ def candidates(db, channel):
     def search(query):
         task, order = query
         url = API + '/api/models?' + urlencode({'pipeline_tag': task, 'sort': order, 'direction': -1, 'limit': 6, 'full': 'true', 'cardData': 'true'})
-        return json.loads(fetch(url))
+        try:
+            return json.loads(fetch(url))
+        except (URLError, TimeoutError):
+            print(f'Hugging Face search unavailable: {task} / {order}', flush=True)
+            return []
     unique = {}
     with ThreadPoolExecutor(max_workers=3) as pool:
         for models in pool.map(search, queries):
             for model in models:
                 unique[model['id']] = model
+    if not unique:
+        raise RuntimeError("Hugging Face returned no candidates. Check connectivity and retry.")
     eligible = []
     for model in unique.values():
         if model.get('private') or model.get('gated') or model.get('pipeline_tag') not in TASKS:

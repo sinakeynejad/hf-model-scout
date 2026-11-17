@@ -58,3 +58,17 @@ The permission check performs read-only Telegram API requests.
     python -m unittest discover -s tests -v
 
 preview.txt is a view of the draft. The published caption is stored in data/draft.json.
+
+## Cloud preview and publishing
+
+GitHub Actions runs the bot on a Linux runner without keeping a computer on.
+Add GROQ_API_KEY and TELEGRAM_BOT_TOKEN as repository Actions secrets, and
+TELEGRAM_CHAT_ID as an Actions variable. The manual Model Scout workflow
+only builds an English preview and uploads it as the english-preview artifact.
+Only scheduled runs can post, and only when HF_SCOUT_PUBLISH is set to true.
+Set HF_SCOUT_DAILY_POSTS to 3, 4 (default), or 5. Each enabled slot attempts one
+post. Cron runs can be delayed or skipped, and quotas can reduce actual output.
+Schedules run from the default branch. The publishing history is restored from
+an Actions cache, which can be evicted. Keep a backup of the SQLite history if
+duplicate prevention across cache loss is important. Hosted runner usage is
+subject to the repository plan and minutes quota.

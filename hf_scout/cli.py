@@ -15,9 +15,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='Check Telegram channel permissions without publishing')
     parser.add_argument('--preview', action='store_true')
+    parser.add_argument('--refresh', action='store_true', help='Generate a fresh preview instead of reusing the stored draft')
     parser.add_argument('--watch', action='store_true')
     parser.add_argument('--interval', type=int, default=3600, help='Legacy option; watch now uses one persisted random daily slot')
     args = parser.parse_args()
+    if args.refresh and not args.preview:
+        parser.error('--refresh requires --preview')
     if args.preview and args.watch:
         parser.error('--preview and --watch cannot be combined')
     if args.interval < 30:
@@ -37,6 +40,8 @@ def main():
         if not args.preview:
             telegram('getMe', {})
             telegram('getChat', {'chat_id': os.environ['TELEGRAM_CHAT_ID']})
+        if args.refresh:
+            (ROOT / 'data' / 'draft.json').unlink(missing_ok=True)
         while True:
             if args.watch and not args.preview:
                 from .schedule import due
