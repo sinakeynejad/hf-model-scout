@@ -1,4 +1,5 @@
 name: Model Scout
+run-name: Model Scout | ${{ github.event_name }} | ${{ inputs.mode || github.event.schedule }}
 on:
   workflow_dispatch:
     inputs:
@@ -43,15 +44,38 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
+      PYTHONUNBUFFERED: '1'
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID }}
     steps:
       - uses: actions/checkout@v4
+      - name: Show run trigger and destination
+        env:
+          SCOUT_MODE: ${{ inputs.mode }}
+          SCOUT_CRON: ${{ github.event.schedule }}
+          DAILY_POSTS: ${{ vars.HF_SCOUT_DAILY_POSTS || '4' }}
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import datetime, timezone
+          event = os.environ['GITHUB_EVENT_NAME']
+          print('Started (UTC):', datetime.now(timezone.utc).isoformat())
+          print('Event:', event, 'Cron:', os.environ['SCOUT_CRON'])
+          mode = os.environ['SCOUT_MODE']
+          print('Mode:', mode or 'scheduled publishing')
+          print('Channel:', '@sina_hf_test' if mode == 'two_test_posts' else os.environ['TELEGRAM_CHAT_ID'])
+          if event == 'schedule' and os.environ['DAILY_POSTS'] not in {'3', '4', '5'}:
+              raise SystemExit('HF_SCOUT_DAILY_POSTS must be 3, 4, or 5.')
+          if event == 'workflow_dispatch' and mode not in {'preview', 'two_test_posts'}:
+              raise SystemExit('Unknown manual mode.')
+          PY
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
+      - name: Run regression tests
+        run: python -m unittest discover -s tests -v
       - run: python -m playwright install --with-deps chromium
       - uses: actions/cache/restore@v4
         if: github.event_name == 'schedule' || inputs.mode == 'two_test_posts'

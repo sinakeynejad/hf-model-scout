@@ -1,12 +1,15 @@
 # HF Model Scout
 
-Persian conversational model introductions with English topic tags and a real Hugging Face page screenshot.
+English model introductions with topic hashtags, publisher artwork when available,
+and a branded model cover as the fallback. Posts link to the model and include a
+Try it out button when its card links to a Hugging Face Space.
 
 ## Setup
 
-Python 3.10+ and Microsoft Edge are required.
+Python 3.10+ and a Playwright-compatible browser are required.
 
     python -m pip install -r requirements.txt
+    python -m playwright install chromium
 
 Configure .env with GROQ_API_KEY, optional GROQ_MODEL (default openai/gpt-oss-20b), TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID. The Telegram bot needs Post Messages permission.
 
@@ -33,11 +36,12 @@ The subscriber-facing archive bot, weekly digest, pinned index and analytics are
 - hf_scout/config.py — environment configuration and project paths
 - hf_scout/http.py — shared HTTP calls
 - hf_scout/discovery.py — categories and candidate discovery
-- hf_scout/content.py — Groq Persian summaries
+- hf_scout/content.py — Groq English summaries
 - hf_scout/screenshots.py — real model-page screenshots
 - hf_scout/telegram.py — channel checks and photo delivery
 - hf_scout/pipeline.py — selection, drafts and delivery history
 - hf_scout/schedule.py — persistent daily scheduling
+- hf_scout/timed_test.py — two-post cloud smoke test with Telegram delivery receipts
 - hf_scout/cli.py — command-line workflow
 - tests/test_workflow.py — draft and schedule regression checks
 - bot.py — backwards-compatible launcher
@@ -63,12 +67,51 @@ preview.txt is a view of the draft. The published caption is stored in data/draf
 
 GitHub Actions runs the bot on a Linux runner without keeping a computer on.
 Add GROQ_API_KEY and TELEGRAM_BOT_TOKEN as repository Actions secrets, and
-TELEGRAM_CHAT_ID as an Actions variable. The manual Model Scout workflow
-only builds an English preview and uploads it as the english-preview artifact.
-Only scheduled runs can post, and only when HF_SCOUT_PUBLISH is set to true.
+TELEGRAM_CHAT_ID as an Actions variable. The manual Model Scout workflow defaults
+to `preview`, which uploads an `english-preview` artifact without posting.
+Scheduled runs post only when HF_SCOUT_PUBLISH is set to true.
 Set HF_SCOUT_DAILY_POSTS to 3, 4 (default), or 5. Each enabled slot attempts one
 post. Cron runs can be delayed or skipped, and quotas can reduce actual output.
 Schedules run from the default branch. The publishing history is restored from
 an Actions cache, which can be evicted. Keep a backup of the SQLite history if
 duplicate prevention across cache loss is important. Hosted runner usage is
 subject to the repository plan and minutes quota.
+
+| Slot | UTC | Tehran | Enabled for daily posts |
+| --- | --- | --- | --- |
+| 1 | 06:17 | 09:47 | 3, 4, 5 |
+| 2 | 09:43 | 13:13 | 3, 4, 5 |
+| 3 | 13:23 | 16:53 | 3, 4, 5 |
+| 4 | 15:47 | 19:17 | 4, 5 |
+| 5 | 17:29 | 20:59 | 5 |
+
+These are fixed cron targets, not random times or guaranteed delivery times.
+GitHub can delay or skip scheduled events. If a run is absent from Actions,
+the Python bot has not started; changing Telegram credentials cannot fix a
+missing scheduled event. Check that the workflow is enabled and the YAML is
+on the default branch. A successful manual run verifies the delivery path,
+but does not prove that GitHub's scheduled trigger is working.
+
+### Two-post test on GitHub
+
+1. Open Actions > Model Scout > Run workflow, using the `main` branch.
+2. Choose `two_test_posts` in `mode`.
+3. Leave `test_times` blank to send the first post after preparation, then prepare
+   the second in advance and send it three minutes later. For wall-clock targets,
+   provide **today's** two ISO timestamps, separated by a comma, including the
+   timezone offset. For example, `YYYY-MM-DDT11:15:00+03:30,YYYY-MM-DDT11:20:00+03:30`
+   (replace YYYY-MM-DD with today's date).
+4. Launch several minutes early so runner startup, installation and model
+   preparation can finish. Explicit targets must be within 20 minutes; a run
+   arriving more than 15 minutes after either target is rejected. Shorter delays
+   are logged and the post is sent as soon as preparation finishes.
+5. Open the run's `Send exactly two timed test posts` step. `DELIVERED` lines
+   contain Telegram's actual message timestamps and message links. Download the
+   `test-delivery-receipts` artifact for the same confirmation.
+
+This mode always targets `@sina_hf_test`, even if the normal channel variable
+points elsewhere. It sends exactly two posts and exits. It does not require
+HF_SCOUT_PUBLISH=true; that switch controls daily scheduled publishing only.
+History is restored and saved for both test and scheduled posts, with model
+deduplication scoped to the channel. An uncertain send is not retried automatically.
+Do not rerun a test with old timestamps: choose new targets instead.

@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 import time
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 from .config import ROOT, load_env
@@ -38,7 +39,7 @@ def main():
     check_channel()
     (ROOT / 'data').mkdir(exist_ok=True)
     receipts = []
-    with sqlite3.connect(ROOT / 'data' / 'posts.db') as db:
+    with closing(sqlite3.connect(ROOT / 'data' / 'posts.db')) as db:
         db.execute('CREATE TABLE IF NOT EXISTS posts (channel TEXT, model TEXT, status TEXT, message_id INTEGER, PRIMARY KEY(channel, model))')
         for number, target in enumerate(planned, 1):
             if target is None:

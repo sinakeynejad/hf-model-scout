@@ -3,6 +3,7 @@ import math
 import os
 import re
 import time
+from datetime import datetime, timezone
 from urllib.error import URLError
 from urllib.parse import quote
 from .discovery import API, TASKS, candidates
@@ -114,4 +115,7 @@ def run_cycle(db, preview, root, summarize):
         db.execute('INSERT OR IGNORE INTO editions VALUES (?,?,?)', (channel,draft['id'],draft['category']))
     path.unlink(missing_ok=True)
     print('Published photo and caption: ' + draft['id'])
+    print('Telegram message ID: ' + str(message['message_id']), flush=True)
+    if message.get('date'):
+        print('Telegram confirmed at: ' + datetime.fromtimestamp(message['date'], timezone.utc).isoformat(), flush=True)
     return message
