@@ -12,5 +12,18 @@
   "triggers": {
     // One trigger, 25 small invocations/day. Only five matching slots contact GitHub.
     "crons": ["17,23,29,43,47 6,9,13,15,17 * * *"]
+  },
+  "env": {
+    "production": {
+      "name": "hf-scout-scheduler",
+      "vars": {
+        "GITHUB_REPOSITORY": "sinakeynejad/hf-model-scout",
+        "GITHUB_BRANCH": "main",
+        "DISPATCH_MODE": "cloud_publish"
+      },
+      "triggers": {
+        "crons": ["17,23,29,43,47 6,9,13,15,17 * * *"]
+      }
+    }
   }
 }

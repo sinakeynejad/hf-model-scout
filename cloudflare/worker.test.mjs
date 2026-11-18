@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import worker, { dispatch } from './worker.mjs';
+
+// Simulated dispatches must not look like real Cloudflare events in CI logs.
+mock.method(console, 'log', () => {});
 
 const controller = { scheduledTime: Date.parse('2026-11-18T09:43:00Z') };
 const env = { GITHUB_DISPATCH_TOKEN: 'test-token' };
@@ -66,4 +69,8 @@ test('a redirect is rejected without following it', async () => {
     assert.equal(options.redirect, 'manual');
     return new Response(null, { status: 302, headers: { Location: 'https://example.invalid' } });
   }), /HTTP 302/);
+});
+
+test('permission errors explain the required scope without exposing response bodies', async () => {
+  await assert.rejects(dispatch(controller, env, async () => Response.json({ message: 'Resource not accessible by personal access token', private_field: 'do-not-log' }, { status: 403 })), /Actions: write/);
 });

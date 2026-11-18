@@ -141,8 +141,10 @@ for this small scheduler; GitHub and Groq usage remain subject to their quotas.
    cron settings in `wrangler.jsonc` when using Wrangler.
 5. To enable publishing, set the GitHub Actions variable `HF_SCOUT_SCHEDULER` to
    `cloudflare`; retain `HF_SCOUT_PUBLISH=true`, `HF_SCOUT_DAILY_POSTS=3`, and the
-   test channel until the integration is verified. Change `DISPATCH_MODE` in
-   `wrangler.jsonc` to `cloud_publish`, then deploy again.
+   test channel until the integration is verified. Deploy the publishing
+   configuration with `npx wrangler@4 deploy --env production`.
+   Use that same command for future publishing updates; deploying without
+   `--env production` intentionally returns the Worker to preview mode.
 
 `HF_SCOUT_SCHEDULER` defaults to `github`. Choosing `cloudflare` disables the native
 GitHub cron publishing path, preventing two active schedulers from posting the

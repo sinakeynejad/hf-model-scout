@@ -32,7 +32,17 @@ export async function dispatch(controller, env, request = fetch) {
       redirect: "manual",
     },
   );
-  if (response.status !== 204) throw new Error(`GitHub dispatch failed (HTTP ${response.status})`);
+  if (response.status !== 204) {
+    let detail = "";
+    try {
+      const body = await response.json();
+      const message = String(body.message || "");
+      if (message.includes("Resource not accessible")) detail = " Check repository access and Actions: write on the token.";
+      else if (message.includes("rate limit")) detail = " GitHub API rate limit reached.";
+      else if (message.includes("Bad credentials")) detail = " Token is invalid or expired.";
+    } catch { /* Do not log arbitrary response bodies or credentials. */ }
+    throw new Error(`GitHub dispatch failed (HTTP ${response.status}).${detail}`);
+  }
   console.log(JSON.stringify({ accepted: true, mode, slot, scheduled_at: at.toISOString() }));
   return { accepted: true, mode, slot };
 }
