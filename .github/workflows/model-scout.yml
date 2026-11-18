@@ -4,12 +4,21 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Preview or send two posts to the test channel
+        description: Preview, timed test, or a scheduled Cloudflare dispatch
         type: choice
         default: preview
         options:
           - preview
           - two_test_posts
+          - cloud_publish
+      slot:
+        description: 'Cloudflare only: daily slot number (1 to 5)'
+        type: string
+        default: ''
+      scheduled_at:
+        description: 'Cloudflare only: original scheduled ISO timestamp with timezone'
+        type: string
+        default: ''
       test_times:
         description: 'Optional: two ISO timestamps, comma-separated (include +03:30 for Tehran)'
         type: string
@@ -28,8 +37,13 @@ concurrency:
 jobs:
   scout:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (vars.HF_SCOUT_PUBLISH == 'true' &&
+      (github.event_name == 'workflow_dispatch' &&
+      (inputs.mode != 'cloud_publish' ||
+      (vars.HF_SCOUT_SCHEDULER == 'cloudflare' && vars.HF_SCOUT_PUBLISH == 'true' &&
+      (inputs.slot == '1' || inputs.slot == '2' || inputs.slot == '3' ||
+      (inputs.slot == '4' && vars.HF_SCOUT_DAILY_POSTS != '3') ||
+      (inputs.slot == '5' && vars.HF_SCOUT_DAILY_POSTS == '5'))))) ||
+      (github.event_name == 'schedule' && vars.HF_SCOUT_SCHEDULER != 'cloudflare' && vars.HF_SCOUT_PUBLISH == 'true' &&
       (github.event.schedule != '47 15 * * *' || vars.HF_SCOUT_DAILY_POSTS != '3') &&
       (github.event.schedule != '29 17 * * *' || vars.HF_SCOUT_DAILY_POSTS == '5'))
     runs-on: ubuntu-latest
@@ -56,9 +70,9 @@ jobs:
           mode = os.environ['SCOUT_MODE']
           print('Mode:', mode or 'scheduled publishing')
           print('Channel:', '@sina_hf_test' if mode == 'two_test_posts' else os.environ['TELEGRAM_CHAT_ID'])
-          if event == 'schedule' and os.environ['DAILY_POSTS'] not in {'3', '4', '5'}:
+          if (event == 'schedule' or mode == 'cloud_publish') and os.environ['DAILY_POSTS'] not in {'3', '4', '5'}:
               raise SystemExit('HF_SCOUT_DAILY_POSTS must be 3, 4, or 5.')
-          if event == 'workflow_dispatch' and mode not in {'preview', 'two_test_posts'}:
+          if event == 'workflow_dispatch' and mode not in {'preview', 'two_test_posts', 'cloud_publish'}:
               raise SystemExit('Unknown manual mode.')
           PY
       - uses: actions/setup-python@v5
@@ -66,7 +80,9 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - name: Run regression tests
-        run: python -m unittest discover -s tests -v
+        run: |
+          python -m unittest discover -s tests -v
+          node --test cloudflare/worker.test.mjs
       - run: python -m playwright install --with-deps chromium
       - uses: actions/cache/restore@v4
         with:
@@ -111,10 +127,18 @@ jobs:
           path: data/test-receipts.json
           if-no-files-found: warn
       - name: Publish one model
-        if: github.event_name == 'schedule'
-        run: python -m hf_scout
+        if: github.event_name == 'schedule' || inputs.mode == 'cloud_publish'
+        env:
+          HF_SCOUT_TRIGGER_SOURCE: ${{ inputs.mode == 'cloud_publish' && 'cloudflare' || 'github' }}
+          HF_SCOUT_SCHEDULER: ${{ vars.HF_SCOUT_SCHEDULER || 'github' }}
+          HF_SCOUT_PUBLISH: ${{ vars.HF_SCOUT_PUBLISH }}
+          HF_SCOUT_DAILY_POSTS: ${{ vars.HF_SCOUT_DAILY_POSTS || '4' }}
+          HF_SCOUT_SLOT: ${{ inputs.slot }}
+          HF_SCOUT_SCHEDULED_AT: ${{ inputs.scheduled_at }}
+          HF_SCOUT_CRON: ${{ github.event.schedule }}
+        run: python -m hf_scout.scheduled_publish
       - uses: actions/cache/save@v4
-        if: always() && (github.event_name == 'schedule' || inputs.mode == 'two_test_posts') && hashFiles('data/posts.db') != ''
+        if: always() && (github.event_name == 'schedule' || inputs.mode == 'two_test_posts' || inputs.mode == 'cloud_publish') && hashFiles('data/posts.db') != ''
         with:
           path: data/posts.db
           key: scout-history-v1-${{ github.run_id }}-${{ github.run_attempt }}

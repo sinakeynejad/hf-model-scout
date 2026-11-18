@@ -115,3 +115,50 @@ HF_SCOUT_PUBLISH=true; that switch controls daily scheduled publishing only.
 History is restored and saved for both test and scheduled posts, with model
 deduplication scoped to the channel. An uncertain send is not retried automatically.
 Do not rerun a test with old timestamps: choose new targets instead.
+
+## Cloudflare clock
+
+The optional Worker in [cloudflare/](cloudflare/) sends authenticated GitHub
+workflow-dispatch requests at the five daily slots. GitHub still runs Python,
+Groq, artwork generation, and Telegram delivery. The laptop can remain off.
+This removes reliance on GitHub's cron event delivery, but runner startup and
+model preparation can still delay a post. No paid Worker plan or domain is needed
+for this small scheduler; GitHub and Groq usage remain subject to their quotas.
+
+1. Create a free Cloudflare account and verify its email.
+2. Create a **fine-grained GitHub personal access token** restricted to this
+   repository, with **Actions: Read and write**. Choose an expiration date and
+   rotate the Worker secret before it expires. Never commit or paste the token
+   into a chat. It belongs in the Cloudflare secret `GITHUB_DISPATCH_TOKEN`.
+3. In the `cloudflare` directory run `npx wrangler@4 login`, then
+   `npx wrangler@4 deploy` and `npx wrangler@4 secret put GITHUB_DISPATCH_TOKEN`.
+   The committed Worker configuration starts in `DISPATCH_MODE=preview`, so it
+   cannot publish a Telegram post while configuring the connection.
+4. Verify a Worker cron invocation and the corresponding GitHub preview run.
+   Trigger changes can take up to 15 minutes to propagate on Cloudflare. Manage
+   cron settings in `wrangler.jsonc` when using Wrangler.
+5. To enable publishing, set the GitHub Actions variable `HF_SCOUT_SCHEDULER` to
+   `cloudflare`; retain `HF_SCOUT_PUBLISH=true`, `HF_SCOUT_DAILY_POSTS=3`, and the
+   test channel until the integration is verified. Change `DISPATCH_MODE` in
+   `wrangler.jsonc` to `cloud_publish`, then deploy again.
+
+`HF_SCOUT_SCHEDULER` defaults to `github`. Choosing `cloudflare` disables the native
+GitHub cron publishing path, preventing two active schedulers from posting the
+same slot. Publishing also records a slot key (channel, Tehran date, slot number)
+in SQLite. Repeated dispatches skip sent or pending slots while that history is
+preserved. Cache loss can lose those keys; this is not an exactly-once guarantee.
+Events more than one hour late are rejected instead of publishing stale slots.
+An uncertain Telegram send is retained as pending for manual inspection.
+
+The Worker has no public HTTP publishing endpoint and does not receive Telegram
+or Groq credentials. Its one cron expression wakes 25 times/day and filters out
+20 nonmatching combinations without making any network requests. Only the five
+intended slots dispatch a GitHub workflow; the configured daily count determines
+which slots may publish.
+
+Local checks (no posts):
+
+    python -m unittest discover -s tests -v
+    node --test cloudflare/worker.test.mjs
+    cd cloudflare
+    npx wrangler@4 deploy --dry-run
