@@ -4,6 +4,7 @@ const slots = new Map([["6:17", 1], ["9:43", 2], ["13:23", 3], ["15:47", 4], ["1
 export async function dispatch(controller, env, request = fetch) {
   const at = new Date(controller.scheduledTime);
   if (!Number.isFinite(at.getTime())) throw new Error("Invalid scheduled timestamp");
+  at.setUTCSeconds(0, 0);
   const mode = env.DISPATCH_MODE || "preview";
   if (!["preview", "cloud_publish"].includes(mode)) throw new Error("Invalid DISPATCH_MODE");
   const slot = slots.get(`${at.getUTCHours()}:${at.getUTCMinutes()}`);
@@ -28,7 +29,7 @@ export async function dispatch(controller, env, request = fetch) {
       },
       body: JSON.stringify({ ref: env.GITHUB_BRANCH || "main", inputs }),
       signal: AbortSignal.timeout(20000),
-      redirect: "error",
+      redirect: "manual",
     },
   );
   if (response.status !== 204) throw new Error(`GitHub dispatch failed (HTTP ${response.status})`);

@@ -9,7 +9,7 @@ test('default mode only requests a preview', async () => {
   await dispatch(controller, env, async (url, options) => {
     assert.equal(url, 'https://api.github.com/repos/sinakeynejad/hf-model-scout/actions/workflows/model-scout.yml/dispatches');
     assert.deepEqual(JSON.parse(options.body), { ref: 'main', inputs: { mode: 'preview', slot: '2', scheduled_at: '2026-11-18T09:43:00.000Z' } });
-    assert.equal(options.redirect, 'error');
+    assert.equal(options.redirect, 'manual');
     return new Response(null, { status: 204 });
   });
 });
@@ -52,4 +52,18 @@ test('temporary cron smoke test requests previews only', async () => {
   await dispatch(tick, { ...env, PREVIEW_ON_ANY_TICK: 'true' }, request);
   await dispatch(tick, { ...env, PREVIEW_ON_ANY_TICK: 'true', DISPATCH_MODE: 'cloud_publish' }, request);
   assert.equal(count, 1);
+});
+
+test('normalizes scheduled timestamps to the slot minute', async () => {
+  await dispatch({ scheduledTime: Date.parse('2026-11-18T09:43:07.123Z') }, { ...env, DISPATCH_MODE: 'cloud_publish' }, async (_, options) => {
+    assert.equal(JSON.parse(options.body).inputs.scheduled_at, '2026-11-18T09:43:00.000Z');
+    return new Response(null, { status: 204 });
+  });
+});
+
+test('a redirect is rejected without following it', async () => {
+  await assert.rejects(dispatch(controller, env, async (_, options) => {
+    assert.equal(options.redirect, 'manual');
+    return new Response(null, { status: 302, headers: { Location: 'https://example.invalid' } });
+  }), /HTTP 302/);
 });
