@@ -10,6 +10,11 @@ from hf_scout.schedule import due
 
 
 class WorkflowTests(unittest.TestCase):
+    def setUp(self):
+        printer = patch('builtins.print')
+        printer.start()
+        self.addCleanup(printer.stop)
+
     def test_saved_draft_and_delivery_history(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

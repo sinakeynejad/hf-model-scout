@@ -12,6 +12,10 @@ from hf_scout.timed_test import TEST_CHANNEL, main, targets
 class TimedTestTests(unittest.TestCase):
     def setUp(self):
         self.now = datetime(2026, 11, 18, 7, 44, tzinfo=timezone.utc)
+        # Simulated delivery receipts must not look like real sends in CI logs.
+        printer = patch('builtins.print')
+        printer.start()
+        self.addCleanup(printer.stop)
 
     def test_tehran_times_match_utc(self):
         result = targets('2026-11-18T11:15:00+03:30,2026-11-18T11:20:00+03:30', self.now)
