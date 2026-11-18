@@ -27,7 +27,7 @@ def resolve_slot(source, slot, scheduled_at, cron, now):
             scheduled -= timedelta(days=1)
     elif source == 'cloudflare':
         slot = int(slot)
-        scheduled = datetime.fromisoformat(scheduled_at)
+        scheduled = datetime.fromisoformat(scheduled_at.replace('Z', '+00:00'))
         if slot not in SLOTS or scheduled.tzinfo is None:
             raise ValueError('Invalid slot or timestamp without timezone.')
         scheduled = scheduled.astimezone(timezone.utc)

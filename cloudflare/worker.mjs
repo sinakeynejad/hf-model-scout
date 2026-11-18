@@ -4,15 +4,16 @@ const slots = new Map([["6:17", 1], ["9:43", 2], ["13:23", 3], ["15:47", 4], ["1
 export async function dispatch(controller, env, request = fetch) {
   const at = new Date(controller.scheduledTime);
   if (!Number.isFinite(at.getTime())) throw new Error("Invalid scheduled timestamp");
+  const mode = env.DISPATCH_MODE || "preview";
+  if (!["preview", "cloud_publish"].includes(mode)) throw new Error("Invalid DISPATCH_MODE");
   const slot = slots.get(`${at.getUTCHours()}:${at.getUTCMinutes()}`);
-  if (!slot) return { skipped: true };
+  const smokePreview = mode === "preview" && env.PREVIEW_ON_ANY_TICK === "true";
+  if (!slot && !smokePreview) return { skipped: true };
   const repository = env.GITHUB_REPOSITORY || "sinakeynejad/hf-model-scout";
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) throw new Error("Invalid repository");
   if (!env.GITHUB_DISPATCH_TOKEN) throw new Error("Set the GITHUB_DISPATCH_TOKEN Worker secret");
-  const mode = env.DISPATCH_MODE || "preview";
-  if (!["preview", "cloud_publish"].includes(mode)) throw new Error("Invalid DISPATCH_MODE");
-  const inputs = mode === "preview" ? { mode } : {
-    mode, slot: String(slot), scheduled_at: at.toISOString(),
+  const inputs = {
+    mode, slot: slot ? String(slot) : "", scheduled_at: at.toISOString(),
   };
   const response = await request(
     `https://api.github.com/repos/${repository}/actions/workflows/model-scout.yml/dispatches`,

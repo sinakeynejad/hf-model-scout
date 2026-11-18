@@ -1,5 +1,5 @@
 name: Model Scout
-run-name: Model Scout | ${{ github.event_name }} | ${{ inputs.mode || github.event.schedule }}
+run-name: Model Scout | ${{ github.event_name }} | ${{ inputs.mode || github.event.schedule }} | ${{ inputs.scheduled_at }}
 on:
   workflow_dispatch:
     inputs:

@@ -125,7 +125,9 @@ This removes reliance on GitHub's cron event delivery, but runner startup and
 model preparation can still delay a post. No paid Worker plan or domain is needed
 for this small scheduler; GitHub and Groq usage remain subject to their quotas.
 
-1. Create a free Cloudflare account and verify its email.
+1. Create a free Cloudflare account and verify its email. Open Workers & Pages
+   once to initialize the account's free workers.dev subdomain; a purchased
+   domain is not required even though this account setup step is necessary.
 2. Create a **fine-grained GitHub personal access token** restricted to this
    repository, with **Actions: Read and write**. Choose an expiration date and
    rotate the Worker secret before it expires. Never commit or paste the token

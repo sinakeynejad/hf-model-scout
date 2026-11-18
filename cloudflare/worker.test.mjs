@@ -8,7 +8,7 @@ const env = { GITHUB_DISPATCH_TOKEN: 'test-token' };
 test('default mode only requests a preview', async () => {
   await dispatch(controller, env, async (url, options) => {
     assert.equal(url, 'https://api.github.com/repos/sinakeynejad/hf-model-scout/actions/workflows/model-scout.yml/dispatches');
-    assert.deepEqual(JSON.parse(options.body), { ref: 'main', inputs: { mode: 'preview' } });
+    assert.deepEqual(JSON.parse(options.body), { ref: 'main', inputs: { mode: 'preview', slot: '2', scheduled_at: '2026-11-18T09:43:00.000Z' } });
     assert.equal(options.redirect, 'error');
     return new Response(null, { status: 204 });
   });
@@ -39,4 +39,17 @@ test('missing secrets and invalid modes fail before network access', async () =>
 
 test('public HTTP requests cannot trigger publishing', () => {
   assert.equal(worker.fetch().status, 404);
+});
+
+test('temporary cron smoke test requests previews only', async () => {
+  let count = 0;
+  const tick = { scheduledTime: Date.parse('2026-11-18T08:12:00Z') };
+  const request = async (_, options) => {
+    count++;
+    assert.equal(JSON.parse(options.body).inputs.mode, 'preview');
+    return new Response(null, { status: 204 });
+  };
+  await dispatch(tick, { ...env, PREVIEW_ON_ANY_TICK: 'true' }, request);
+  await dispatch(tick, { ...env, PREVIEW_ON_ANY_TICK: 'true', DISPATCH_MODE: 'cloud_publish' }, request);
+  assert.equal(count, 1);
 });
