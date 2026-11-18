@@ -102,6 +102,9 @@ jobs:
           else:
               print('No previous history cache was available.')
           PY
+      - name: Verify Telegram channel access
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'preview'
+        run: python -m hf_scout --check
       - name: Generate preview
         if: github.event_name == 'workflow_dispatch' && inputs.mode == 'preview'
         run: python -m hf_scout --preview --refresh
